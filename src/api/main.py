@@ -1,7 +1,7 @@
 import os
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, status
 
 from src.api.predictor import predict_house_value
 from src.api.schemas import HouseFeatures, PredictionResponse
@@ -13,7 +13,7 @@ MODEL_PATH = Path(os.getenv("MODEL_PATH", "models/best_model.joblib"))
 app = FastAPI(
     title="California Housing Price API",
     description="Regression inference service for California median house values.",
-    version="1.0.0",
+    version="1.1.0",
 )
 
 
@@ -22,9 +22,27 @@ def root() -> dict:
     return {"service": "California Housing Price API", "docs": "/docs"}
 
 
-@app.get("/health", tags=["system"])
-def health() -> dict:
-    return {"status": "ok", "model_available": MODEL_PATH.is_file()}
+@app.get("/health/live", tags=["system"])
+def liveness() -> dict:
+    """Liveness probe: the API process is responding."""
+    return {"status": "alive"}
+
+
+@app.get("/health/ready", tags=["system"])
+@app.get("/health", tags=["system"], include_in_schema=False)
+def readiness() -> dict:
+    """Readiness probe: a usable model artifact can be loaded."""
+    try:
+        from src.training.train import load_model
+
+        load_model(MODEL_PATH)
+    except ModelArtifactError as error:
+        LOGGER.warning("Readiness check failed: %s", error)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Model artifact is not ready",
+        ) from error
+    return {"status": "ready", "model_available": True}
 
 
 @app.post("/predict", response_model=PredictionResponse, tags=["prediction"])
@@ -34,7 +52,13 @@ def predict(payload: HouseFeatures) -> PredictionResponse:
         return PredictionResponse(predicted_median_house_value=value)
     except ModelArtifactError as error:
         LOGGER.exception("API prediction request failed")
-        raise HTTPException(status_code=503, detail=str(error)) from error
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Prediction model is unavailable",
+        ) from error
     except Exception as error:
         LOGGER.exception("Unexpected prediction error")
-        raise HTTPException(status_code=500, detail="Prediction failed") from error
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Prediction failed",
+        ) from error
