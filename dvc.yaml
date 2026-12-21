@@ -1,0 +1,51 @@
+stages:
+  ingest:
+    cmd: python -m src.pipeline ingest
+    deps:
+      - src/data/ingestion.py
+      - src/utils/logger.py
+      - src/pipeline.py
+    outs:
+      - data/raw/california_housing.csv
+  preprocess:
+    cmd: python -m src.pipeline preprocess
+    deps:
+      - data/raw/california_housing.csv
+      - src/data/preprocessing.py
+      - src/data/validation.py
+      - src/utils/exceptions.py
+      - src/utils/logger.py
+      - src/utils/config_loader.py
+      - src/pipeline.py
+    params:
+      - params.yaml:
+          - random_state
+          - test_size
+          - validation_size
+    outs:
+      - data/processed/train.csv
+      - data/processed/validation.csv
+      - data/processed/test.csv
+  train:
+    cmd: python -m src.pipeline train
+    deps:
+      - data/processed/train.csv
+      - data/processed/validation.csv
+      - src
+    params:
+      - params.yaml:
+          - cv_folds
+    outs:
+      - models/best_model.joblib
+    metrics:
+      - reports/evaluation/model_comparison.json:
+          cache: false
+  evaluate:
+    cmd: python -m src.pipeline evaluate
+    deps:
+      - models/best_model.joblib
+      - data/processed/test.csv
+      - src
+    metrics:
+      - reports/evaluation/test_metrics.json:
+          cache: false
