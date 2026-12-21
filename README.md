@@ -1,46 +1,10 @@
 # California Housing Price Prediction — End-to-End MLOps
 
-A function-based regression MLOps application demonstrating the complete lifecycle: data ingestion, validation, exploratory analysis, preprocessing, model training, hyperparameter tuning, experiment tracking, data/model versioning, API serving, logging and automated tests.
+A function-based regression MLOps application demonstrating data ingestion, validation, preprocessing, model training, experiment tracking, DVC pipelines, FastAPI inference, logging and automated tests.
 
-## 1. Problem and dataset
+## Quick start
 
-The application predicts California district median house values using the public California Housing dataset distributed by scikit-learn. It contains approximately 20,640 observations, eight numeric features and the `MedHouseVal` target. The target is expressed in units of $100,000. The first ingestion run downloads the dataset and therefore requires network access.
-
-## 2. Project architecture
-
-```text
-config/                 YAML application configuration
- data/                  raw, interim and processed data (DVC pipeline outputs)
-notebooks/              reproducible exploratory analysis script
-models/                 selected serialized sklearn pipeline
-reports/                evaluation JSON, descriptive statistics and figures
-logs/                   rotating application logs
-src/data/               ingestion, validation and deterministic splits
-src/features/           sklearn preprocessing pipeline
-src/training/           GridSearchCV, metrics, model selection and Joblib
-src/tracking/           MLflow and optional DagsHub integration
-src/api/                FastAPI schemas, predictor and endpoints
-src/utils/              centralized logging, YAML config and exceptions
-tests/                  unit, model, pipeline and API tests
-dvc.yaml                four-stage reproducible pipeline
-params.yaml             reproducible pipeline parameters
-.dvc/config             initialized local DVC configuration
-```
-
-## 3. Five development modules
-
-| Module | Scope | Weight |
-|---|---|---:|
-| 1 | Project foundation, data ingestion, validation, EDA and splitting | 20% |
-| 2 | Regression models, GridSearchCV, validation-based selection and evaluation | 30% |
-| 3 | DVC stages, MLflow experiment tracking and optional DagsHub remote | 20% |
-| 4 | FastAPI prediction service and request validation | 15% |
-| 5 | Pytest, integration, quality checks and release documentation | 15% |
-| **Total** | | **100%** |
-
-## 4. Setup
-
-Python 3.11 or newer is recommended.
+Python 3.11+ is recommended.
 
 ```bash
 python -m venv .venv
@@ -48,93 +12,42 @@ python -m venv .venv
 # macOS/Linux: source .venv/bin/activate
 python -m pip install --upgrade pip
 pip install -r requirements.txt
+pytest -q
+ruff check src tests --select E4,E7,E9,F
 ```
 
-## 5. Run the machine learning lifecycle
-
-Run each stage individually:
+## Pipeline
 
 ```bash
 python -m src.pipeline ingest
 python -m src.pipeline preprocess
 python -m src.pipeline train
 python -m src.pipeline evaluate
-```
-
-Or reproduce the complete pipeline using DVC:
-
-```bash
+# Or run the full DVC pipeline:
 dvc repro
 ```
 
-The stages are ingestion, preprocessing, training and held-out evaluation. `params.yaml` controls the random seed, split fractions and CV folds. DVC records dependency/output hashes in `dvc.lock` after the first successful `dvc repro`.
+The application uses the California Housing dataset, exact feature-schema validation, deterministic train/validation/test splits, sklearn preprocessing pipelines, Linear Regression, Random Forest and Gradient Boosting. GridSearchCV tunes on training data, validation RMSE selects the candidate, and the held-out test split is evaluated only after selection.
 
-### DVC remote storage
-
-The repository includes local DVC initialization and pipeline configuration, but no remote is configured because a storage account and credentials are user-specific. Example remote setup:
-
-```bash
-dvc remote add -d storage s3://YOUR_BUCKET/YOUR_PREFIX
-# Configure AWS credentials outside Git; do not commit keys.
-dvc push
-dvc pull
-```
-
-For a DagsHub-hosted DVC remote, use the remote URL and authentication instructions shown by your DagsHub repository. Do not commit tokens or cloud credentials.
-
-## 6. Machine learning strategy
-
-Three regression algorithms are tuned and compared:
-
-- Linear Regression
-- Random Forest Regressor
-- Gradient Boosting Regressor
-
-Each candidate is wrapped in an sklearn `Pipeline` with median imputation and standard scaling. `GridSearchCV` uses the training split only and optimizes negative RMSE with cross-validation. The winning candidate is selected by the lowest validation RMSE. The test split is held out from tuning and model selection and is evaluated once after selection. RMSE, MAE and R² are saved. The selected complete preprocessing/model pipeline is serialized with Joblib.
-
-This split-first approach and pipeline-contained preprocessing prevent validation/test leakage into fitted preprocessing statistics. For production retraining, consider a larger time-aware or geographic validation design if deployment data has temporal or spatial drift.
-
-## 7. Experiment tracking and DagsHub
-
-Local MLflow tracking is the default and writes to the ignored `mlruns/` directory. To connect a DagsHub repository, set these environment variables in your shell or secret manager:
-
-```text
-DAGSHUB_REPO_OWNER=your-owner
-DAGSHUB_REPO_NAME=your-repository
-DAGSHUB_USER_TOKEN=your-token
-```
-
-Then run the training stage. Candidate model names, best parameters and validation metrics are logged. DagsHub integration is initialized only when owner and repository are configured. A successful remote run still requires a valid DagsHub repository and token; remote authentication is not claimed by this source-only setup.
-
-An alternative MLflow server can be configured through `MLFLOW_TRACKING_URI`.
-
-## 8. EDA
-
-After ingestion, run:
-
-```bash
-python notebooks/exploratory_data_analysis.py
-```
-
-The script saves descriptive statistics, a feature correlation heatmap and a target distribution plot under `reports/`.
-
-## 9. FastAPI model serving
-
-Train the model before starting the API:
+## API
 
 ```bash
 uvicorn src.api.main:app --reload
 ```
 
-Open `http://127.0.0.1:8000/docs` for Swagger UI. Available endpoints:
+Swagger UI: http://127.0.0.1:8000/docs
 
 | Method | Endpoint | Purpose |
 |---|---|---|
 | GET | `/` | Service information |
-| GET | `/health` | API and model-artifact presence |
-| POST | `/predict` | Predict median house value |
+| GET | `/health/live` | Liveness; confirms the API process responds |
+| GET | `/health/ready` | Readiness; loads and validates the model artifact |
+| GET | `/health` | Backward-compatible alias for readiness |
+| POST | `/predict` | Validated house-value prediction |
 
-Example request body:
+Readiness returns HTTP 503 when the model is missing, corrupt, incompatible or not loadable. Prediction input rejects missing, unexpected, out-of-range and non-finite values. Model artifact errors return HTTP 503; unexpected inference failures return a sanitized HTTP 500.
+
+Example request:
 
 ```json
 {
@@ -149,29 +62,23 @@ Example request body:
 }
 ```
 
-The response value uses the dataset's target scale (hundreds of thousands of USD). Pydantic rejects missing, out-of-range and unexpected fields. The service returns HTTP 503 if the model artifact is unavailable. This project documents local serving; no cloud deployment is claimed.
+The target is expressed in hundreds of thousands of USD.
 
-## 10. Tests and quality
+## Experiment tracking
 
-```bash
-pytest -v
-ruff check .
-```
+MLflow uses a local `mlruns/` store by default. Candidate runs record best parameters and validation metrics; the selected fitted sklearn pipeline is also logged as an MLflow model artifact. Set `MLFLOW_TRACKING_URI` to use a remote tracking server, or configure `DAGSHUB_REPO_OWNER`, `DAGSHUB_REPO_NAME` and `DAGSHUB_USER_TOKEN` for DagsHub. Keep credentials in environment variables or a secret manager, never in Git.
 
-Tests use generated temporary datasets and do not download or overwrite production data. The training test exercises all three candidate searches on a small synthetic fixture and checks Joblib model reload and held-out test metrics. API tests cover health, invalid requests, missing model and successful prediction behavior.
+## DVC storage
 
-## 11. Logging
+The DVC pipeline is configured with ingestion, preprocessing, training and evaluation stages. A DVC remote is not provisioned in this repository; configure one with your own storage account before running `dvc push` or `dvc pull`. The first dataset ingestion requires network access.
 
-Application modules use Python's standard logging package with console output and a rotating `logs/application.log` file. Meaningful INFO and exception logs are used; application debugging does not use `print()`.
+## Automated quality checks
 
-## 12. GitHub commit history
+GitHub Actions workflow `.github/workflows/ci.yml` runs on pushes and pull requests targeting `main`. It installs the declared dependencies, compiles Python modules, runs Ruff checks, parses the DVC YAML and executes pytest. CI results must be green before merging.
 
-The implementation is organized into five module-specific commits, following the approved architecture. Secrets, virtual environments, logs and generated local MLflow runs are excluded from Git.
+## Scope and limitations
 
-## 13. Known operational boundaries
-
-- First dataset ingestion requires internet access to download the scikit-learn dataset.
-- DVC pipeline configuration is committed; a DVC remote must be configured by the repository owner.
-- DagsHub remote tracking requires the user's DagsHub repository and token and must be verified after configuration.
+- DVC remote storage, DagsHub credentials and remote authentication are owner-configured and must be verified in the target environment.
 - No cloud API deployment or external storage provisioning is included.
-- The API health check verifies model-file presence, not full dependency readiness.
+- Joblib artifacts must only be loaded from trusted sources; pickle-based formats can execute code during deserialization.
+- The first full pipeline run downloads the public dataset and may take time while tuning the model candidates.
