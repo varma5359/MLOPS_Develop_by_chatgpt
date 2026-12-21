@@ -10,7 +10,8 @@ FEATURE_COLUMNS = [
     "MedInc", "HouseAge", "AveRooms", "AveBedrms",
     "Population", "AveOccup", "Latitude", "Longitude",
 ]
-EXPECTED_COLUMNS = set(FEATURE_COLUMNS + [TARGET_COLUMN])
+EXPECTED_COLUMN_ORDER = FEATURE_COLUMNS + [TARGET_COLUMN]
+EXPECTED_COLUMNS = set(EXPECTED_COLUMN_ORDER)
 
 
 def validate_dataset(frame: pd.DataFrame) -> pd.DataFrame:
@@ -27,13 +28,17 @@ def validate_dataset(frame: pd.DataFrame) -> pd.DataFrame:
     unexpected = actual_columns - EXPECTED_COLUMNS
     if missing or unexpected:
         raise DataValidationError(
-            f"Invalid dataset schema; missing={sorted(missing)}, "
-            f"unexpected={sorted(unexpected)}"
+            f"Invalid dataset schema; missing={sorted(map(str, missing))}, "
+            f"unexpected={sorted(map(str, unexpected))}"
+        )
+    if list(frame.columns) != EXPECTED_COLUMN_ORDER:
+        raise DataValidationError(
+            "Dataset columns must follow the canonical feature and target order"
         )
     if not all(pd.api.types.is_numeric_dtype(dtype) for dtype in frame.dtypes):
         raise DataValidationError("All features and target must be numeric")
     try:
-        values = frame[FEATURE_COLUMNS + [TARGET_COLUMN]].to_numpy(dtype=float)
+        values = frame[EXPECTED_COLUMN_ORDER].to_numpy(dtype=float)
     except (TypeError, ValueError) as error:
         raise DataValidationError("Dataset values must be numeric") from error
     if not np.isfinite(values).all():
