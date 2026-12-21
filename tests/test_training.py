@@ -2,7 +2,7 @@ import json
 import pandas as pd
 
 from src.data.preprocessing import split_dataset
-from src.training.train import load_model, train_and_select
+from src.training.train import evaluate_test_set, load_model, train_and_select
 
 
 def test_training_compares_three_models(tmp_path, sample_frame):
@@ -21,3 +21,5 @@ def test_training_compares_three_models(tmp_path, sample_frame):
     features = pd.read_csv(paths["validation"]).drop(columns=["MedHouseVal"]).iloc[:2]
     assert len(loaded.predict(features)) == 2
     assert json.loads(report_path.read_text())["selected_model"] == report["selected_model"]
+    test_metrics = evaluate_test_set(model_path, paths["test"], tmp_path / "test_metrics.json")
+    assert set(test_metrics) == {"rmse", "mae", "r2"}
