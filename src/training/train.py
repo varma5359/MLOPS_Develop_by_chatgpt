@@ -96,7 +96,7 @@ def load_model(model_path: str | Path):
     """Load a serialized sklearn pipeline and normalize corrupt-artifact errors."""
     path = Path(model_path)
     if not path.is_file():
-        raise ModelArtifactError(f"Model artifact not found: {path}")
+        raise FileNotFoundError(f"Model artifact not found: {path}")
     try:
         model = joblib.load(path)
     except Exception as error:
