@@ -57,3 +57,11 @@ def test_non_numeric_features_rejected(sample_frame):
     sample_frame["MedInc"] = "unknown"
     with pytest.raises(DataValidationError):
         validate_dataset(sample_frame)
+
+
+def test_reordered_columns_rejected(sample_frame):
+    reordered = sample_frame[["HouseAge", "MedInc", "AveRooms", "AveBedrms",
+                              "Population", "AveOccup", "Latitude", "Longitude",
+                              "MedHouseVal"]]
+    with pytest.raises(DataValidationError, match="canonical"):
+        validate_dataset(reordered)
