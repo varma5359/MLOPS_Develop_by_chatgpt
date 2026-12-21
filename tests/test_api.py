@@ -1,5 +1,3 @@
-import json
-
 import joblib
 import numpy as np
 from fastapi.testclient import TestClient
@@ -65,12 +63,8 @@ def test_prediction_rejects_invalid_input():
 
 
 def test_prediction_rejects_non_finite_input():
-    payload = {**VALID_PAYLOAD, "MedInc": float("nan")}
-    response = client.post(
-        "/predict",
-        content=json.dumps(payload, allow_nan=True),
-        headers={"content-type": "application/json"},
-    )
+    payload = {**VALID_PAYLOAD, "MedInc": "NaN"}
+    response = client.post("/predict", json=payload)
     assert response.status_code == 422
 
 
