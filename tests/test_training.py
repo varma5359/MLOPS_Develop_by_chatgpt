@@ -1,0 +1,23 @@
+import json
+import pandas as pd
+
+from src.data.preprocessing import split_dataset
+from src.training.train import load_model, train_and_select
+
+
+def test_training_compares_three_models(tmp_path, sample_frame):
+    paths = split_dataset(sample_frame, tmp_path / "splits")
+    model_path = tmp_path / "best.joblib"
+    report_path = tmp_path / "comparison.json"
+    report = train_and_select(
+        paths["train"], paths["validation"], model_path, report_path, cv_folds=3
+    )
+    assert set(report["models"]) == {
+        "linear_regression", "random_forest", "gradient_boosting"
+    }
+    assert report["selected_model"] in report["models"]
+    assert model_path.is_file()
+    loaded = load_model(model_path)
+    features = pd.read_csv(paths["validation"]).drop(columns=["MedHouseVal"]).iloc[:2]
+    assert len(loaded.predict(features)) == 2
+    assert json.loads(report_path.read_text())["selected_model"] == report["selected_model"]
