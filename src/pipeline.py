@@ -2,7 +2,7 @@ import argparse
 
 from src.data.ingestion import load_california_housing, read_dataset
 from src.data.preprocessing import split_dataset
-from src.training.train import evaluate_test_set, train_and_select
+from src.training.train import evaluate_test_set, load_model, train_and_select
 from src.tracking.experiment_tracker import configure_tracking, log_experiment
 from src.utils.config_loader import load_yaml
 from src.utils.logger import get_logger
@@ -30,8 +30,14 @@ def run_training(data_dir: str, model_path: str, results_path: str, cv_folds: in
         results_path, cv_folds=cv_folds,
     )
     configure_tracking()
+    selected_model = load_model(model_path)
     for name, result in report["models"].items():
-        log_experiment(name, result["best_params"], result["validation"])
+        log_experiment(
+            name,
+            result["best_params"],
+            result["validation"],
+            model=selected_model if name == report["selected_model"] else None,
+        )
 
 
 def run_evaluation(model_path: str, test_path: str, output_path: str) -> None:
