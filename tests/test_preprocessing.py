@@ -4,7 +4,10 @@ from src.data.preprocessing import load_split, split_dataset
 
 
 def _row_fingerprints(frame):
-    return {tuple(row) for row in frame.itertuples(index=False, name=None)}
+    return {
+        tuple(round(float(value), 10) for value in row)
+        for row in frame.itertuples(index=False, name=None)
+    }
 
 
 def test_split_is_complete_and_disjoint(tmp_path, sample_frame):
@@ -12,7 +15,6 @@ def test_split_is_complete_and_disjoint(tmp_path, sample_frame):
     assert set(paths) == {"train", "validation", "test"}
     frames = {name: pd.read_csv(path) for name, path in paths.items()}
     assert sum(len(frame) for frame in frames.values()) == len(sample_frame)
-
     train_rows = _row_fingerprints(frames["train"])
     validation_rows = _row_fingerprints(frames["validation"])
     test_rows = _row_fingerprints(frames["test"])
