@@ -25,11 +25,19 @@ def configure_tracking(experiment_name: str = "california-housing-regression") -
     mlflow.set_experiment(experiment_name)
 
 
-def log_experiment(model_name: str, parameters: dict, metrics: dict) -> None:
-    """Log one candidate's best parameters and validation metrics."""
+def log_experiment(
+    model_name: str, parameters: dict, metrics: dict, model=None
+) -> None:
+    """Log parameters, metrics and optionally a fitted sklearn model artifact."""
     import mlflow
 
     with mlflow.start_run(run_name=model_name):
         mlflow.log_params(parameters)
         mlflow.log_metrics(metrics)
         mlflow.set_tag("model_name", model_name)
+        if model is not None:
+            mlflow.sklearn.log_model(
+                sk_model=model,
+                artifact_path="model",
+                registered_model_name=None,
+            )

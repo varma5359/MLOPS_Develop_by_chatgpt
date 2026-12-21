@@ -3,7 +3,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class HouseFeatures(BaseModel):
     """Validated California Housing feature payload."""
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
     MedInc: float = Field(ge=0, le=20)
     HouseAge: float = Field(ge=0, le=100)
