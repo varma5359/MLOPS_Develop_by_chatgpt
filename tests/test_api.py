@@ -1,12 +1,13 @@
-import numpy as np
+import json
+
 import joblib
+import numpy as np
 from fastapi.testclient import TestClient
 from sklearn.dummy import DummyRegressor
 
 from src.api.main import app
 
 client = TestClient(app)
-
 VALID_PAYLOAD = {
     "MedInc": 5, "HouseAge": 20, "AveRooms": 5, "AveBedrms": 1,
     "Population": 1000, "AveOccup": 3, "Latitude": 37, "Longitude": -120,
@@ -36,8 +37,7 @@ def test_readiness_returns_503_without_model(monkeypatch, tmp_path):
     from src.api import main
 
     monkeypatch.setattr(main, "MODEL_PATH", tmp_path / "missing.joblib")
-    response = client.get("/health/ready")
-    assert response.status_code == 503
+    assert client.get("/health/ready").status_code == 503
 
 
 def test_readiness_accepts_loadable_model(monkeypatch, tmp_path):
@@ -56,20 +56,21 @@ def test_corrupt_model_returns_not_ready_and_prediction_503(monkeypatch, tmp_pat
     corrupt_path = tmp_path / "corrupt.joblib"
     corrupt_path.write_bytes(b"not-a-valid-joblib-artifact")
     monkeypatch.setattr(main, "MODEL_PATH", corrupt_path)
-
     assert client.get("/health/ready").status_code == 503
-    response = client.post("/predict", json=VALID_PAYLOAD)
-    assert response.status_code == 503
+    assert client.post("/predict", json=VALID_PAYLOAD).status_code == 503
 
 
 def test_prediction_rejects_invalid_input():
-    response = client.post("/predict", json={"MedInc": -1})
-    assert response.status_code == 422
+    assert client.post("/predict", json={"MedInc": -1}).status_code == 422
 
 
 def test_prediction_rejects_non_finite_input():
     payload = {**VALID_PAYLOAD, "MedInc": float("nan")}
-    response = client.post("/predict", json=payload)
+    response = client.post(
+        "/predict",
+        content=json.dumps(payload, allow_nan=True),
+        headers={"content-type": "application/json"},
+    )
     assert response.status_code == 422
 
 
@@ -78,7 +79,6 @@ def test_prediction_uses_serialized_model(monkeypatch, tmp_path):
 
     model_path = _write_model(tmp_path / "trained-model.joblib", prediction=2.75)
     monkeypatch.setattr(main, "MODEL_PATH", model_path)
-
     response = client.post("/predict", json=VALID_PAYLOAD)
     assert response.status_code == 200
     assert response.json()["predicted_median_house_value"] == 2.75
