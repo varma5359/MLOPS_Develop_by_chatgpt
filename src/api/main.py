@@ -36,7 +36,7 @@ def readiness() -> dict:
         from src.training.train import load_model
 
         load_model(MODEL_PATH)
-    except ModelArtifactError as error:
+    except (ModelArtifactError, FileNotFoundError) as error:
         LOGGER.warning("Readiness check failed: %s", error)
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
