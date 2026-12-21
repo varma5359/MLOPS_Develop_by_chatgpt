@@ -82,3 +82,19 @@ def test_prediction_uses_serialized_model(monkeypatch, tmp_path):
     response = client.post("/predict", json=VALID_PAYLOAD)
     assert response.status_code == 200
     assert response.json()["predicted_median_house_value"] == 2.75
+
+
+def test_unexpected_inference_error_is_sanitized(monkeypatch, tmp_path):
+    from src.api import main
+
+    model_path = _write_model(tmp_path / "valid-model.joblib")
+    monkeypatch.setattr(main, "MODEL_PATH", model_path)
+
+    def fail_prediction(features, path):
+        raise RuntimeError("internal implementation detail")
+
+    monkeypatch.setattr(main, "predict_house_value", fail_prediction)
+    response = client.post("/predict", json=VALID_PAYLOAD)
+    assert response.status_code == 500
+    assert response.json()["detail"] == "Prediction failed"
+    assert "internal implementation detail" not in response.text
