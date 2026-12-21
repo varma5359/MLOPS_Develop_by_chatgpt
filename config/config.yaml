@@ -1,0 +1,15 @@
+project:
+  name: california-housing-mlops
+  random_state: 42
+  target: MedHouseVal
+
+data:
+  raw_path: data/raw/california_housing.csv
+  processed_dir: data/processed
+  test_size: 0.15
+  validation_size: 0.15
+
+training:
+  cv_folds: 5
+  scoring: neg_root_mean_squared_error
+  model_path: models/best_model.joblib
