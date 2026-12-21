@@ -11,6 +11,7 @@ from src.data.preprocessing import load_split
 from src.features.build_features import build_preprocessor
 from src.training.evaluate import regression_metrics, save_metrics
 from src.training.model_selection import select_best_model
+from src.utils.exceptions import ModelArtifactError
 from src.utils.logger import get_logger
 
 LOGGER = get_logger(__name__)
@@ -86,17 +87,24 @@ def train_and_select(
     report = {"selected_model": best_name, "models": results}
     output = Path(results_path)
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    output.write_text(json.dumps(report, indent=2, allow_nan=False), encoding="utf-8")
     LOGGER.info("Selected %s using validation RMSE", best_name)
     return report
 
 
 def load_model(model_path: str | Path):
-    """Load a serialized sklearn pipeline."""
+    """Load a serialized sklearn pipeline and normalize corrupt-artifact errors."""
     path = Path(model_path)
     if not path.is_file():
-        raise FileNotFoundError(f"Model artifact not found: {path}")
-    return joblib.load(path)
+        raise ModelArtifactError(f"Model artifact not found: {path}")
+    try:
+        model = joblib.load(path)
+    except Exception as error:
+        LOGGER.exception("Could not deserialize model artifact: %s", path)
+        raise ModelArtifactError("Model artifact is corrupt or incompatible") from error
+    if not callable(getattr(model, "predict", None)):
+        raise ModelArtifactError("Model artifact does not expose a predict method")
+    return model
 
 
 def evaluate_test_set(
